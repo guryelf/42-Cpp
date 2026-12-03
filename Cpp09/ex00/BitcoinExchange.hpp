@@ -17,14 +17,14 @@ public:
 	void processFile(const std::string& path) const;
 
 private:
-	typedef std::map<std::string, double> RateMap;
+	typedef std::map<int, double> RateMap; // key: date as YYYYMMDD
 
 	RateMap _rates;
 
 	void processLine(const std::string& line) const;
-	bool findRate(const std::string& date, double& rate) const;
+	bool findRate(int date, double& rate) const;
 
-	static bool isValidDate(const std::string& date);
+	static bool parseDate(const std::string& text, int& date);
 	static bool parseNumber(const std::string& text, double& value);
 	static void stripCarriageReturn(std::string& line);
 };

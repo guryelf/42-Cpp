@@ -84,11 +84,12 @@ void BitcoinExchange::loadDatabase(const std::string& path)
 			continue;
 
 		const std::string::size_type comma = line.find(',');
+		int date;
 		double rate;
-		if (comma == std::string::npos || !isValidDate(line.substr(0, comma))
+		if (comma == std::string::npos || !parseDate(line.substr(0, comma), date)
 			|| !parseNumber(line.substr(comma + 1), rate) || rate < 0)
 			throw std::runtime_error(databaseError("invalid row", lineNumber, line));
-		if (!rates.insert(std::make_pair(line.substr(0, comma), rate)).second)
+		if (!rates.insert(std::make_pair(date, rate)).second)
 			throw std::runtime_error(databaseError("duplicate date", lineNumber, line));
 	}
 	if (file.bad())
@@ -131,8 +132,9 @@ void BitcoinExchange::processLine(const std::string& line) const
 	}
 
 	const std::string date = line.substr(0, separator);
+	int dateKey;
 	double value;
-	if (!isValidDate(date) || !parseNumber(line.substr(separator + 3), value))
+	if (!parseDate(date, dateKey) ||!parseNumber(line.substr(separator + 3), value))
 	{
 		std::cout << "Error: bad input => " << line << std::endl;
 		return;
@@ -149,7 +151,7 @@ void BitcoinExchange::processLine(const std::string& line) const
 	}
 
 	double rate;
-	if (!findRate(date, rate))
+	if (!findRate(dateKey, rate))
 	{
 		std::cout << "Error: no exchange rate available for => " << date << std::endl;
 		return;
@@ -160,36 +162,42 @@ void BitcoinExchange::processLine(const std::string& line) const
 	std::cout << result.str() << std::endl;
 }
 
-bool BitcoinExchange::findRate(const std::string& date, double& rate) const
+bool BitcoinExchange::findRate(int date, double& rate) const
 {
 	RateMap::const_iterator it = _rates.upper_bound(date); // first date strictly after `date`
 	if (it == _rates.begin())
 		return false;
-	--it; 
+	--it;
 	rate = it->second;
 	return true;
 }
 
-bool BitcoinExchange::isValidDate(const std::string& date)
+// Validates a "YYYY-MM-DD" date and, on success, stores it in `date` as the
+// integer YYYYMMDD, which sorts in calendar order (max 99991231 fits an int).
+bool BitcoinExchange::parseDate(const std::string& text, int& date)
 {
-	if (date.size() != 10 || date[4] != '-' || date[7] != '-')
+	if (text.size() != 10 || text[4] != '-' || text[7] != '-')
 		return false;
-	for (std::string::size_type i = 0; i < date.size(); ++i)
+	for (std::string::size_type i = 0; i < text.size(); ++i)
 	{
-		if (i != 4 && i != 7 && !std::isdigit(static_cast<unsigned char>(date[i])))
+		if (i != 4 && i != 7 && !std::isdigit(static_cast<unsigned char>(text[i])))
 			return false;
 	}
 
-	const int year = digitsToInt(date, 0, 4);
-	const int month = digitsToInt(date, 5, 2);
-	const int day = digitsToInt(date, 8, 2);
+	const int year = digitsToInt(text, 0, 4);
+	const int month = digitsToInt(text, 5, 2);
+	const int day = digitsToInt(text, 8, 2);
 	if (month < 1 || month > 12 || day < 1)
 		return false;
 
 	static const int daysInMonth[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 	const bool leapYear = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
 	const int lastDay = (month == 2 && leapYear) ? 29 : daysInMonth[month - 1];
-	return day <= lastDay;
+	if (day > lastDay)
+		return false;
+
+	date = year * 10000 + month * 100 + day;
+	return true;
 }
 
 
